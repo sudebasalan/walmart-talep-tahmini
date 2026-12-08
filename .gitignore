@@ -1,0 +1,13 @@
+# Python ortamı
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# Veri seti (Kaggle lisansı gereği depoya eklenmez; README'deki adımlarla indirilir)
+data/*.csv
+data/*.zip
+
+# Geçici çalıştırma dosyaları
+_run_out.ipynb
+_fast_test*.ipynb
+run_log.txt

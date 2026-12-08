@@ -1,0 +1,10 @@
+tensorflow==2.18.1
+keras==3.16.0
+numpy==2.0.2
+pandas==3.1.2
+scikit-learn==1.9.1
+scipy==1.17.1
+matplotlib==3.11.2
+seaborn==0.13.2
+jupyter==1.1.1
+ipykernel==7.4.0
