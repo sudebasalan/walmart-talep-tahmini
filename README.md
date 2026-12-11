@@ -71,8 +71,39 @@ Bütün derin modeller **aynı gövdeyi** paylaşıyor. Yalnızca geçmişi okuy
 
 ## 📊 Sonuçlar
 
-<!--SONUCLAR-->
-> ⏳ Tam deney çalıştırması sürüyor. Sonuç tabloları ve grafikler bir sonraki güncellemede eklenecek.
+### Final test (2012-08 → 2012-10, Labor Day dahil; teste yalnızca bir kez bakıldı)
+
+| Model | Test WMAE | Tatil MAE | Normal MAE |
+|---|---:|---:|---:|
+| **Gradient Boosting (HGB)** | **1.288** | 1.405 | 1.239 |
+| Ensemble (Attention + SimpleRNN + 1D-CNN) | 1.404 | 1.641 | 1.305 |
+| GRU | 1.508 | 1.717 | 1.421 |
+| Attention (mini-Transformer) | 1.529 | 1.795 | 1.419 |
+| SimpleRNN | 1.642 | 2.181 | 1.417 |
+| Ridge regresyon | 1.766 | 2.251 | 1.564 |
+| Naif (geçen hafta) | 1.797 | 2.329 | 1.576 |
+| LSTM | 1.826 | 2.093 | 1.715 |
+| Mevsimsel naif (geçen yıl) | 1.850 | 1.956 | 1.806 |
+| MLP | 1.861 | 2.019 | 1.795 |
+| 1D-CNN | 1.865 | 2.446 | 1.622 |
+| CNN-LSTM (hibrit) | 1.978 | 1.920 | 2.002 |
+
+![Model karşılaştırması](figures/06_model_karsilastirma.png)
+
+**Öne çıkanlar**
+- **Sırayı gören modeller MLP'den %20–24 daha iyi** (doğrulama: Attention 1.535, SimpleRNN 1.538, MLP 2.015).
+- **Gradient Boosting tüm derin modelleri geçti** ve mevsimsel naife göre hatayı **%30,4** azalttı. Doğrulama (1.305) ve test (1.288) çok yakın. Derin öğrenmede en iyi sonuç üç modelin **ensemble**'ı (1.404).
+- **Hiperparametreler:** en büyük etki embedding yerine one-hot (+%60), düz SGD (+%58) ve lr=1e-4 (+%48). 3 katman %11 kötüleştirdi, embedding=32 ve batch=128 ~%3 iyileştirdi.
+- **Overfitting laboratuvarı:** doğrulama hatası eğitimin 2 katı. L2 + Dropout + Erken durdurma ile **%24** iyileşme.
+- **Embedding'ler anlam taşıyor:** Spearman ρ = **0,28** (p = 6,6e-48); rastgele vektör kontrolü ρ = −0,01.
+- **Attention** son haftalara hafifçe daha çok bakıyor (t−1 ≈ 0,10), ama dağılım neredeyse eşit (entropi 2,47 / 2,48).
+
+| | |
+|---|---|
+| ![Hiperparametre](figures/08_hiperparametre.png) | ![Overfitting](figures/10_overfitting.png) |
+| ![Embedding](figures/11_departman_embedding.png) | ![Tahmin](figures/16_toplam_tahmin.png) |
+
+Tüm deneylerin ham sonuçları: [deney_sonuclari.csv](deney_sonuclari.csv) · [final_test_sonuclari.csv](final_test_sonuclari.csv)
 
 ## 📚 Dersle bağlantı haritası
 
