@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Perakendede Haftalık Talep Tahmini: animasyonlu anlatım</title>
+<meta name="description" content="Geçmiş satışlardan gelecek haftayı tahmin eden derin öğrenme projemizin animasyonlu anlatımı.">
+<meta name="theme-color" content="#14213D">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314213D'/%3E%3Cpath d='M6 22l6-7 5 4 9-12' stroke='%23E8A27F' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@600&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14213D;--paper:#F7F5EF;--body:#46505F;--rust:#B4492F;--blue:#2F6690;--line:#CFC8B8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--body);font-family:'Public Sans',system-ui,Arial,sans-serif;overscroll-behavior:none}
+#app{height:100vh;height:100dvh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:10px;max-width:1180px;margin:0 auto;
+ padding:calc(12px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))}
+#bars{display:flex;gap:4px}
+#bars button{flex:1;height:24px;padding:10px 0;border:0;background:none;cursor:pointer}
+#bars i{display:block;height:4px;border-radius:2px;background:#DDD7C9;overflow:hidden}
+#bars b{display:block;height:100%;width:0;background:var(--rust)}
+.eyebrow{margin:0 0 4px;font-size:13px;font-weight:700;color:var(--rust)}
+h1{margin:0;font-family:'EB Garamond',Georgia,serif;font-weight:600;color:var(--ink);font-size:clamp(26px,7vw,44px);line-height:1.08;text-wrap:balance}
+#stage{position:relative;min-height:0;touch-action:pan-y;cursor:pointer}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#cap{margin:0;font-size:clamp(16px,4.3vw,20px);line-height:1.45;min-height:4.4em;max-width:62ch}
+#cap b{color:var(--ink)}
+nav{display:flex;align-items:center;gap:10px}
+nav button{height:48px;border-radius:12px;border:1px solid var(--line);background:#FFFDF8;color:var(--ink);font:600 16px 'Public Sans',system-ui,sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#prev,#play{width:52px}#next{flex:1;background:var(--ink);color:#F7F5EF;border-color:var(--ink)}
+#count{font-size:14px;min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+svg{width:20px;height:20px;fill:currentColor}
+@media (orientation:landscape) and (max-height:560px){
+ #app{grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto auto minmax(0,1fr) auto;column-gap:22px;gap:6px 22px}
+ #bars{grid-column:1/-1}#head{grid-column:1;grid-row:2}#cap{grid-column:1;grid-row:3;min-height:0;font-size:15px;overflow:auto}nav{grid-column:1;grid-row:4}
+ #stage{grid-column:2;grid-row:2/5}h1{font-size:24px}nav button{height:42px}}
+@media (min-width:900px) and (min-height:561px){#cap{min-height:3em}#next{flex:0 1 260px}nav{justify-content:flex-start}}
+</style>
+</head>
+<body>
+<main id="app">
+ <div id="bars" aria-label="Bölümler"></div>
+ <header id="head"><p class="eyebrow" id="eb"></p><h1 id="ti"></h1></header>
+ <div id="stage"><canvas id="cv" role="img"></canvas></div>
+ <p id="cap" aria-live="polite"></p>
+ <nav>
+  <button id="prev" aria-label="Önceki bölüm"><svg viewBox="0 0 24 24"><path d="M15.5 4 7.5 12l8 8 1.8-1.8L11.100 12l6.200-6.200z"/></svg></button>
+  <button id="play" aria-label="Durdur"></button>
+  <button id="next">Sonraki</button>
+  <span id="count"></span>
+ </nav>
+</main>
+<script>
+const D={"weeks":["2010-02-05","2010-02-12","2010-02-19","2010-02-26","2010-03-05","2010-03-12","2010-03-19","2010-03-26","2010-04-02","2010-04-09","2010-04-16","2010-04-23","2010-04-30","2010-05-07","2010-05-14","2010-05-21","2010-05-28","2010-06-04","2010-06-11","2010-06-18","2010-06-25","2010-07-02","2010-07-09","2010-07-16","2010-07-23","2010-07-30","2010-08-06","2010-08-13","2010-08-20","2010-08-27","2010-09-03","2010-09-10","2010-09-17","2010-09-24","2010-10-01","2010-10-08","2010-10-15","2010-10-22","2010-10-29","2010-11-05","2010-11-12","2010-11-19","2010-11-26","2010-12-03","2010-12-10","2010-12-17","2010-12-24","2010-12-31","2011-01-07","2011-01-14","2011-01-21","2011-01-28","2011-02-04","2011-02-11","2011-02-18","2011-02-25","2011-03-04","2011-03-11","2011-03-18","2011-03-25","2011-04-01","2011-04-08","2011-04-15","2011-04-22","2011-04-29","2011-05-06","2011-05-13","2011-05-20","2011-05-27","2011-06-03","2011-06-10","2011-06-17","2011-06-24","2011-07-01","2011-07-08","2011-07-15","2011-07-22","2011-07-29","2011-08-05","2011-08-12","2011-08-19","2011-08-26","2011-09-02","2011-09-09","2011-09-16","2011-09-23","2011-09-30","2011-10-07","2011-10-14","2011-10-21","2011-10-28","2011-11-04","2011-11-11","2011-11-18","2011-11-25","2011-12-02","2011-12-09","2011-12-16","2011-12-23","2011-12-30","2012-01-06","2012-01-13","2012-01-20","2012-01-27","2012-02-03","2012-02-10","2012-02-17","2012-02-24","2012-03-02","2012-03-09","2012-03-16","2012-03-23","2012-03-30","2012-04-06","2012-04-13","2012-04-20","2012-04-27","2012-05-04","2012-05-11","2012-05-18","2012-05-25","2012-06-01","2012-06-08","2012-06-15","2012-06-22","2012-06-29","2012-07-06","2012-07-13","2012-07-20","2012-07-27","2012-08-03","2012-08-10","2012-08-17","2012-08-24","2012-08-31","2012-09-07","2012-09-14","2012-09-21","2012-09-28","2012-10-05","2012-10-12","2012-10-19","2012-10-26"],"tot":[49.75,48.34,48.28,43.97,46.87,45.93,44.99,44.13,50.42,47.37,45.18,44.73,43.71,48.5,45.33,45.12,47.76,50.19,47.83,47.62,46.61,48.92,47.9,46.24,44.89,44.63,48.2,46.46,47.06,45.91,47.19,45.63,43.08,41.36,42.24,45.1,43.15,43.07,43.6,45.78,46.12,45.13,65.82,49.91,55.67,61.82,80.93,40.43,42.78,40.67,40.65,39.6,46.15,47.34,48.72,44.13,46.98,44.63,44.87,42.88,43.46,45.89,44.97,48.68,43.53,46.86,45.45,44.05,45.29,48.77,47.67,47.45,45.88,47.58,47.86,45.52,45.27,43.68,48.02,46.25,46.92,47.42,45.38,46.76,43.79,42.72,42.2,47.21,44.37,45.82,45.86,48.66,48.47,46.44,66.59,49.39,55.56,60.09,77.0,46.04,44.96,42.02,42.08,39.83,46.09,50.01,50.2,45.77,46.86,47.48,46.9,44.99,45.27,53.5,46.63,45.07,43.72,47.12,46.93,46.82,47.89,48.28,49.65,48.41,47.67,46.6,51.25,46.1,46.06,44.1,47.49,47.4,47.35,47.45,47.16,48.33,44.23,44.35,43.73,47.57,46.13,45.12,45.54],"kept":[49.48,47.73,47.77,43.86,46.77,45.78,44.8,43.87,49.68,46.94,45.06,44.63,43.61,48.37,45.17,45.02,47.63,50.04,47.69,47.49,46.49,48.8,47.76,46.11,44.77,44.51,48.08,46.35,46.94,45.79,47.05,45.5,42.88,41.06,41.89,44.64,42.62,42.43,42.58,45.13,45.56,44.36,64.44,47.76,53.55,60.14,79.45,39.64,42.47,40.54,40.5,39.42,45.92,46.86,48.02,43.98,46.84,44.5,44.71,42.67,43.25,45.65,44.67,48.01,43.1,46.67,45.23,43.91,45.12,48.58,47.48,47.27,45.73,47.43,47.72,45.4,45.16,43.57,47.89,46.13,46.8,47.3,45.26,46.63,43.61,42.42,41.83,46.72,43.84,45.16,44.9,47.85,47.88,45.69,65.04,47.12,53.41,58.32,75.42,45.08,44.57,41.81,41.88,39.64,45.81,49.56,49.35,45.57,46.64,47.26,46.65,44.73,44.9,52.72,46.18,44.88,43.53,46.93,46.7,46.55,47.66,48.05,49.44,48.19,47.47,46.42,51.05,45.93,45.89,43.94,47.32,47.25,47.18,47.29,46.97,48.12,44.01,43.98,43.28,46.98,45.47,44.41,44.65],"pred":{"117":47.93,"118":45.27,"119":44.87,"120":46.42,"121":49.03,"122":47.58,"123":47.82,"124":47.37,"125":48.42,"126":48.52,"127":47.28,"128":46.19,"129":45.09,"130":48.57,"131":46.93,"132":47.69,"133":47.76,"134":46.67,"135":48.26,"136":44.58,"137":43.27,"138":43.72,"139":47.8,"140":44.33,"141":45.76,"142":45.87},"of_tr":[0.137,0.0507,0.0507,0.0364,0.0326,0.0301,0.028,0.0262,0.0247,0.0247,0.0231,0.0219,0.0217,0.0215,0.0197,0.0177,0.0184,0.0176,0.0161,0.0173,0.0167,0.0171,0.0155,0.0147,0.0135,0.0127,0.0116,0.0113,0.0106,0.0119,0.0112,0.0107,0.0099,0.0098,0.0108,0.0096,0.0105,0.0093,0.0092,0.0084,0.0075,0.0072,0.0073,0.0076,0.0085,0.007,0.0073,0.0073,0.0073,0.0065,0.0075,0.0082,0.0097,0.0084,0.0078,0.0074,0.0071,0.0067,0.0056,0.0056,0.0056,0.0054,0.0049,0.0052,0.0048,0.0049,0.0055,0.0062,0.0061,0.0059,0.0063,0.006,0.0053,0.0043,0.0037,0.0034,0.0034,0.0033,0.0037,0.0036],"of_va":[0.0359,0.0312,0.0312,0.0318,0.0318,0.0348,0.0366,0.0348,0.037,0.0382,0.0393,0.0413,0.0361,0.0346,0.0318,0.033,0.0338,0.0336,0.0357,0.0355,0.0346,0.0348,0.0359,0.0332,0.0361,0.0377,0.0361,0.0355,0.0403,0.0359,0.0364,0.0368,0.0366,0.037,0.0413,0.0393,0.0377,0.0377,0.0346,0.0351,0.0368,0.0382,0.0377,0.0368,0.0384,0.0364,0.0361,0.0361,0.0384,0.0405,0.0361,0.0355,0.0353,0.0368,0.0357,0.0393,0.0398,0.0375,0.0355,0.0366,0.0359,0.0368,0.0357,0.0346,0.0348,0.0353,0.0377,0.0377,0.037,0.0353,0.0344,0.037,0.0338,0.0372,0.0396,0.0389,0.0364,0.0377,0.0368,0.0382]};
+const C={ink:'#14213D',paper:'#F7F5EF',card:'#FFFDF8',body:'#46505F',rust:'#B4492F',blue:'#2F6690',line:'#CFC8B8',soft:'#BFD0E0',grey:'#8A8F98',peach:'#E8A27F'};
+const cv=document.getElementById('cv'),g=cv.getContext('2d');let W=0,H=0;
+const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),lerp=(a,b,t)=>a+(b-a)*t;
+const ez=x=>{x=cl(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2},p=(t,s,d)=>ez((t-s)/d);
+const F=(s,w=600)=>`${w} ${s}px "Public Sans",system-ui,sans-serif`;
+const U=()=>cl(Math.min(W/360,H/330),.62,1.7);           // ölçek birimi
+function tx(s,x,y,o={}){g.globalAlpha=o.a??1;g.fillStyle=o.c||C.body;let z=o.s||14*U();g.font=F(z,o.w||600);
+ if(o.max){const m=g.measureText(s).width;if(m>o.max){z*=o.max/m;g.font=F(z,o.w||600)}}
+ g.textAlign=o.al||'left';g.textBaseline=o.b||'alphabetic';g.fillText(s,x,y);g.globalAlpha=1}
+function rr(x,y,w,h,r,f,s,a=1,lw=1){if(w<0){x+=w;w=-w}if(h<0){y+=h;h=-h}g.globalAlpha=a;g.beginPath();g.roundRect(x,y,w,h,Math.min(r,w/2,h/2));if(f){g.fillStyle=f;g.fill()}if(s){g.strokeStyle=s;g.lineWidth=lw;g.stroke()}g.globalAlpha=1}
+function ln(pts,c,lw=2,k=1,dash){if(pts.length<2)return null;g.strokeStyle=c;g.lineWidth=lw;g.lineJoin=g.lineCap='round';g.setLineDash(dash||[]);const n=(pts.length-1)*k,f=Math.floor(n);g.beginPath();g.moveTo(...pts[0]);for(let i=1;i<=f;i++)g.lineTo(...pts[i]);let e=pts[f];if(f<pts.length-1&&n>f){const q=n-f;e=[lerp(pts[f][0],pts[f+1][0],q),lerp(pts[f][1],pts[f+1][1],q)];g.lineTo(...e)}g.stroke();g.setLineDash([]);return e}
+function dot(x,y,r,c,a=1){g.globalAlpha=a;g.fillStyle=c;g.beginPath();g.arc(x,y,Math.max(0,r),0,7);g.fill();g.globalAlpha=1}
+function arrow(x1,y1,x2,y2,c,k=1,lw=2){if(k<=0)return;const x=lerp(x1,x2,k),y=lerp(y1,y2,k),a=Math.atan2(y2-y1,x2-x1),s=7*U();g.strokeStyle=c;g.lineWidth=lw;g.lineCap='round';g.beginPath();g.moveTo(x1,y1);g.lineTo(x,y);g.moveTo(x-s*Math.cos(a-.5),y-s*Math.sin(a-.5));g.lineTo(x,y);g.lineTo(x-s*Math.cos(a+.5),y-s*Math.sin(a+.5));g.stroke()}
+const rnd=i=>{const x=Math.sin(i*127.1+3.7)*43758.5453;return x-Math.floor(x)};
+const tr=n=>Math.round(n).toLocaleString('tr-TR');
+
+/* 1 raf */
+function sShelf(t){const u=U(),n=2,gap=16*u,w=(W-gap)/2,top=34*u,h=H-top-44*u;
+ for(let k=0;k<n;k++){const x=k*(w+gap),a=p(t,k*.4,.8);g.save();g.globalAlpha=a;rr(x,top,w,h,10*u,C.card,C.line,a);
+  tx(k?'Fazla tahmin':'Az tahmin',x+w/2,top-12*u,{al:'center',c:C.ink,s:16*u,w:700,a});
+  const rows=3,cols=4,ph=h/rows;
+  for(let r=0;r<rows;r++){const y=top+(r+1)*ph-8*u;rr(x+10*u,y,w-20*u,4*u,2,C.line,null,a);
+   for(let c=0;c<cols;c++){const i=r*cols+c,bw=(w-20*u)/cols*.72,bh=Math.min(ph*.55,bw*1.35),bx=x+10*u+(c+.5)*(w-20*u)/cols-bw/2;
+    const col=[C.blue,C.rust,C.peach,C.soft][(i+r)%4];
+    if(!k){const q=p(t,1.4+i*.2,.5);rr(bx,y-bh-q*18*u,bw,bh,3*u,col,null,a*(1-q));}
+    else{rr(bx,y-bh,bw,bh,3*u,col,null,a);const q=p(t,1.4+i*.2,.5);if(q>0)rr(bx+bw*.16,y-bh*1.5-(1-q)*40*u,bw*.8,bh*.46,3*u,col,C.card,q,1.5)}}}
+  g.restore();const q=p(t,4,.7);tx(k?'stok maliyeti, fire':'boş raf, kayıp satış',x+w/2,top+h+26*u,{al:'center',c:C.rust,s:15*u,w:700,a:q,max:w})}}
+
+/* 2 satış çizgisi */
+function chart(vals,lo,hi,x0,y0,w,h,n=vals.length){return vals.map((v,i)=>[x0+i/(n-1)*w,y0+h-(v-lo)/(hi-lo)*h])}
+function axis(x0,y0,w,h,lo,hi,ticks,fmt){const u=U();for(const v of ticks){const y=y0+h-(v-lo)/(hi-lo)*h;g.strokeStyle='#E3DDD0';g.lineWidth=1;g.beginPath();g.moveTo(x0,y);g.lineTo(x0+w,y);g.stroke();tx(fmt(v),x0-6*u,y+4*u,{al:'right',s:12*u,c:C.grey})}}
+function sSales(t){const u=U(),x0=34*u,y0=40*u,w=W-x0-8*u,h=H-y0-34*u,pt=chart(D.tot,36,84,x0,y0,w,h);
+ axis(x0,y0,w,h,36,84,[40,60,80],v=>v);tx('haftalık satış, milyon $',0,14*u,{s:13*u,c:C.grey});
+ [['2010',0],['2011',48],['2012',100]].forEach(([s,i])=>tx(s,pt[i][0],y0+h+22*u,{s:13*u,c:C.grey}));
+ const k=p(t,.3,4.2);const e=ln(pt,C.blue,2.4*u,k);if(k<1&&e)dot(e[0],e[1],5*u,C.rust);
+ const i=46,q=p(t,4.6,.7),pul=1+.18*Math.sin(t*5);if(q>0){dot(pt[i][0],pt[i][1],7*u*pul*q,C.rust);
+  tx('24 Aralık haftası: 81 milyon $',cl(pt[i][0]-10*u,0,W-230*u),pt[i][1]-14*u,{c:C.rust,w:700,s:14*u,a:q})}
+ const r=p(t,5.8,.7);if(r>0){const a=pt[47];g.globalAlpha=r;ln([[a[0],a[1]],[a[0],y0+h]],C.ink,1.5*u,1,[4,4]);g.globalAlpha=1;dot(a[0],a[1],5*u,C.ink,r);
+  tx('“tatil” burada',a[0]+9*u,y0+h*.42,{c:C.ink,s:14*u,w:700,a:r});tx('40 milyon $',a[0]+9*u,y0+h*.42+19*u,{s:13*u,a:r})}}
+
+/* 3 geçen yıl */
+function sYear(t){const u=U(),x0=34*u,y0=46*u,w=W-x0-8*u,h=H-y0-34*u;
+ // 2010-02-05 → 52 hafta ve aynı haftaların ertesi yılı
+ const a=D.tot.slice(0,52),b=D.tot.slice(52,104),A=chart(a,36,84,x0,y0,w,h),B=chart(b,36,84,x0,y0,w,h);
+ axis(x0,y0,w,h,36,84,[40,60,80],v=>v);
+ tx('Şubat',x0,y0+h+22*u,{s:13*u,c:C.grey});tx('Aralık',A[46][0],y0+h+22*u,{s:13*u,c:C.grey,al:'center'});
+ const sh=(1-p(t,2.4,1.8));ln(A,C.blue,2.6*u,p(t,.3,1.8));g.save();g.globalAlpha=p(t,2,.5);const B2=B.map(q=>[q[0]+sh*w*.5,q[1]-sh*10*u]);g.beginPath();g.rect(0,0,W,H);g.clip();ln(B2,C.rust,2.6*u,1);g.restore();
+ rr(x0+4*u,y0+2*u,12*u,4*u,2,C.blue);tx('ilk yıl',x0+22*u,y0+8*u,{s:13*u,a:p(t,.3,.6)});rr(x0+4*u,y0+20*u,12*u,4*u,2,C.rust,null,p(t,2,.5));tx('ertesi yıl',x0+22*u,y0+26*u,{s:13*u,a:p(t,2,.5)});
+ const q=p(t,4.5,.9);tx('geçen haftayla ilişki',x0+4*u,y0+h*.4,{s:13*u,a:q});tx((.34*q).toFixed(2).replace('.',','),x0+4*u,y0+h*.4+30*u,{s:28*u,w:700,c:C.grey,a:q});
+ const r=p(t,5.5,.9);tx('geçen yılla ilişki',x0+w*.45,y0+h*.4,{s:13*u,a:r});tx((.93*r).toFixed(2).replace('.',','),x0+w*.45,y0+h*.4+30*u,{s:28*u,w:700,c:C.rust,a:r})}
+
+/* 4 ölçekleme */
+function sScale(t){const u=U(),b=H-40*u,h=H-100*u,q=p(t,3.2,1.6),n=8,a1=[.9,1.1,.8,1.0,1.3,.9,1.2,.8],a2=[1.0,.85,1.1,.95,.9,1.4,1.0,.8],w=(W-20*u)/2;
+ [[a1,.012,'haftada 50 $'],[a2,1,'haftada 200.000 $']].forEach(([a,sc,l],k)=>{const x=k*(w+20*u),bw=w/n*.66;
+  a.forEach((v,i)=>{const hh=lerp(v*sc*h*.7,v*h*.55,q)*p(t,.3+i*.06,.7);rr(x+(i+.5)*w/n-bw/2,b-Math.max(hh,2),bw,Math.max(hh,2),3*u,k?C.rust:C.blue)});
+  g.strokeStyle=C.line;g.lineWidth=1.5;g.beginPath();g.moveTo(x,b);g.lineTo(x+w,b);g.stroke();
+  tx(l,x+w/2,b+24*u,{al:'center',s:14*u,c:C.ink,a:1-q,max:w});tx('normaline göre: 1 civarı',x+w/2,b+24*u,{al:'center',s:14*u,c:C.ink,a:q,max:w})});
+ const y=b-h*.55;if(q>.5){g.globalAlpha=(q-.5)*2;ln([[0,y],[W,y]],C.ink,1.5*u,1,[5,5]);g.globalAlpha=1;tx('1 = normal hafta',0,y-h*.27-4*u,{s:13*u,c:C.ink,w:700,a:(q-.5)*2})}
+ tx('her departmanı kendi ortalamasına böl',W/2,20*u,{al:'center',s:15*u,c:C.rust,w:700,a:p(t,2.4,.7),max:W})}
+
+/* 5 pencere */
+function sWin(t){const u=U(),n=20,v=D.tot.slice(34,34+n),b=H-56*u,h=H-120*u,s=W/n;
+ const st=cl((t-1.6)/1.5,0,4),f=Math.floor(st),o=Math.min(f+ez(cl((st-f)*1.8)),4);
+ v.forEach((x,i)=>{const hh=(x-30)/(82-30)*h*p(t,i*.04,.6),inW=i>=o-.5&&i<o+11.5,tg=Math.abs(i-(o+12))<.5;rr(i*s+s*.16,b-hh,s*.68,hh,3*u,tg?C.rust:inW?C.blue:'#D9DEE4')});
+ const a=p(t,.9,.6);rr(o*s,b-h*.5-12*u,12*s,h*.5+20*u,8*u,null,C.blue,a,2.5*u);rr((o+12)*s+1,b-h*.5-12*u,s-2,h*.5+20*u,6*u,null,C.rust,a,2.5*u);
+ tx('modelin gördüğü 12 hafta',o*s+6*s,b+28*u,{al:'center',c:C.blue,w:700,s:14*u,a});
+ tx('tahmin',cl((o+12.5)*s,26*u,W-26*u),b+46*u,{al:'center',c:C.rust,w:700,s:14*u,a});
+ tx('örnek '+(Math.round(o)+1),0,18*u,{c:C.ink,w:700,s:16*u,a})
+ ;tx('279.300 eğitim örneği',W,18*u,{al:'right',s:14*u,a:p(t,6,.8)})}
+
+/* 6 bölme */
+function sSplit(t){const u=U(),y=H*.3,h=54*u,ws=[117,13,13],cs=[C.blue,C.rust,C.ink],nm=['Eğitim','Doğrulama','Test'],sb=['117 hafta: öğrenir','13 hafta: ayar seçilir','13 hafta: bir kez bakılır'];let x=0;
+ ws.forEach((n,i)=>{const w=n/143*W,q=p(t,.3+i*.9,.9);rr(x,y,Math.max(w*q-3,0),h,6*u,cs[i]);
+  const ly=y+h+34*u+i*38*u;rr(0,ly-13*u,16*u,16*u,4*u,cs[i],null,q);tx(nm[i],26*u,ly,{c:C.ink,w:700,s:17*u,a:q});tx(sb[i],130*u,ly,{s:15*u,a:q,max:W-130*u});x+=w});
+ tx('Şubat 2010',0,y-12*u,{s:13*u,c:C.grey});tx('Ekim 2012',W,y-12*u,{al:'right',s:13*u,c:C.grey});
+ const k=p(t,3.6,2.4);if(t>3.6){const px=k*W;ln([[px,y-6*u],[px,y+h+6*u]],C.peach,3*u)}}
+
+/* 7 mimari */
+const EN=['MLP','1D-CNN','SimpleRNN','LSTM','GRU','CNN-LSTM','Attention'];
+function sArch(t){const u=U(),L=['Son 12 hafta','Takvim ve tatil','Mağaza kimliği','Departman kimliği'],n=4,bh=Math.min(44*u,(H-30*u)/5),gx=W*.36,cy=H/2;
+ const ex=W*.47,ew=W*.27,ox=W*.85,ow=W*.15;
+ const ys=L.map((_,i)=>H*(.14+.24*i));
+ const i=Math.floor(Math.max(0,t-1.6)/.95)%7;
+ L.forEach((s,k)=>{const a=p(t,k*.2,.6);rr(0,ys[k]-bh/2,gx,bh,8*u,C.card,C.line,a);tx(s,gx/2,ys[k]+5*u,{al:'center',s:13.5*u,c:C.ink,a,max:gx-10*u});
+  g.globalAlpha=.6*a;ln([[gx,ys[k]],[ex,cy]],C.line,1.5);g.globalAlpha=1;
+  if(t>1.2)for(let m=0;m<2;m++){const q=((t*.7+k*.21+m*.5)%1);dot(lerp(gx,ex,q),lerp(ys[k],cy,q),3.5*u,C.blue,Math.sin(q*3.14))}});
+ const a=p(t,.9,.6),eh=Math.min(H*.42,120*u);rr(ex,cy-eh/2,ew,eh,12*u,C.rust,null,a);tx('okuyucu',ex+ew/2,cy-eh/2+24*u,{al:'center',c:'#FBE3D8',s:13*u,a,max:ew-8*u});
+ tx(EN[i],ex+ew/2,cy+8*u,{al:'center',c:'#fff',w:700,s:19*u,a,max:ew-12*u});
+ for(let k=0;k<7;k++)dot(ex+ew/2+(k-3)*9*u,cy+eh/2-16*u,k==i?3.6*u:2.4*u,k==i?'#fff':'#DD9A86',a);
+ const b=p(t,1.2,.6);arrow(ex+ew+4*u,cy,ox-4*u,cy,C.ink,b,2*u);if(t>1.6){const q=(t*.8)%1;dot(lerp(ex+ew,ox,q),cy,4*u,C.rust,Math.sin(q*3.14))}
+ rr(ox,cy-32*u,ow,64*u,10*u,C.ink,null,b);tx('satış',ox+ow/2,cy-4*u,{al:'center',c:'#C9D4E3',s:12*u,a:b,max:ow-6*u});tx('$',ox+ow/2,cy+20*u,{al:'center',c:'#fff',w:700,s:20*u,a:b})}
+
+/* 8 embedding: konumlar 11_departman_embedding grafiğinden okundu */
+const DP=[[59,-.74,-.14,1],[7,-.63,-.05,1],[55,-.59,-.19,1],[6,-.45,-.23,1],[5,-.41,-.32,1],[72,-.12,-.33,1],[16,-.2,.63,0],[56,-.31,.62,0],[3,-.29,.3,0],[9,-.2,.26,0],[12,.3,.21,0],[91,.19,.23,0],[81,.43,.08,0],[38,.53,-.08,0],[40,.43,-.06,0],[28,.1,-.32,0],[97,.3,.09,0],[4,.25,-.04,0],[34,-.02,.22,0],[58,.28,-.27,0],[94,.11,.13,0],[65,.05,.05,0],[74,.02,-.06,0],[46,-.07,.1,0]];
+function sEmb(t){const u=U(),y0=30*u,h=H-y0-34*u,q=p(t,2.8,2.6),r=lerp(14,11.5,q)*u;
+ DP.forEach((d,i)=>{const c=5,gx=(i%c+.5)/c*W,gy=y0+(Math.floor(i/c)+.5)/5*h,ex=lerp(r,W-r,(d[1]+.78)/1.36),ey=lerp(y0+h-r,y0+r,(d[2]+.36)/1.02);
+  const x=lerp(gx,ex,q),y=lerp(gy,ey,q)+Math.sin(t*1.6+i)*1.5*u,a=p(t,i*.03,.5),hot=d[3];
+  dot(x,y,r,hot&&q>.5?C.rust:q>.5?C.blue:C.grey,a*.92);tx(d[0],x,y+4.5*u,{al:'center',c:'#fff',w:700,s:lerp(12,10.5,q)*u,a})});
+ tx('başta: rastgele, anlamı yok',0,16*u,{s:14*u,c:C.ink,w:700,a:1-q,max:W});tx('eğitimden sonra: benzerler yan yana',0,16*u,{s:14*u,c:C.ink,w:700,a:q,max:W});
+ const z=p(t,5.4,.6);dot(8*u,H-12*u,6*u,C.rust,z);tx('Noel’de çok satan',20*u,H-7*u,{s:13*u,a:z});dot(W*.52,H-12*u,6*u,C.blue,z);tx('diğer departmanlar',W*.52+12*u,H-7*u,{s:13*u,a:z,max:W*.44})}
+
+/* 9 attention */
+const AT=[.083,.075,.078,.080,.079,.0765,.082,.081,.087,.0885,.091,.0985];
+function sAtt(t){const u=U(),n=12,s=W/n,b=H-34*u,mx=H*.5,tyy=26*u,txx=W/2;
+ AT.forEach((v,i)=>{const q=p(t,.6+i*.16,.6),x=(i+.5)*s,hh=v/.1*mx*q,hot=i>7;
+  const act=cl(1-Math.abs(((t*3.2)%15)-i)/1.4);if(q>.9){g.globalAlpha=.16+v*3.2*(hot?1:.45)+act*.3;ln([[x,b-hh],[txx,tyy+14*u]],hot?C.rust:C.soft,(v-.07)*130*u+.8);g.globalAlpha=1}
+  rr(x-s*.34,b-hh,s*.68,hh,3*u,hot?C.rust:C.blue);tx(String(12-i),x,b+15*u,{al:'center',s:12.5*u,c:C.grey})});
+ const ey=b-.0833/.1*mx;g.globalAlpha=p(t,3,.6);ln([[0,ey],[W,ey]],C.ink,1.6*u,1,[5,5]);g.globalAlpha=1;
+ rr(txx-58*u,tyy-16*u,116*u,32*u,16*u,C.ink);tx('tahmin',txx,tyy+5*u,{al:'center',c:'#fff',w:700,s:15*u});
+ tx('kaç hafta önce',W/2,H-5*u,{al:'center',s:12*u,c:C.grey})}
+
+/* 10 overfitting */
+function sOver(t){const u=U(),x0=6*u,y0=34*u,w=W-12*u,h=H-y0-34*u,f=v=>Math.log10(v),lo=f(.003),hi=f(.16);
+ const A=chart(D.of_tr.map(f),lo,hi,x0,y0,w,h),B=chart(D.of_va.map(f),lo,hi,x0,y0,w,h),k=p(t,.4,4.4);
+ g.strokeStyle=C.line;g.lineWidth=1.5;g.strokeRect(x0,y0,w,h);
+ const m=Math.floor(k*79);if(m>4){g.globalAlpha=.13;g.fillStyle=C.rust;g.beginPath();g.moveTo(...A[4]);for(let i=4;i<=m;i++)g.lineTo(...A[i]);for(let i=m;i>=4;i--)g.lineTo(...B[i]);g.fill();g.globalAlpha=1}
+ ln(A,C.blue,2.6*u,k);ln(B,C.rust,2.6*u,k);
+ tx('yeni veride hata',W-14*u,B[60][1]-14*u,{al:'right',c:C.rust,w:700,s:14*u,a:p(t,3,.6)});tx('eğitimde hata',x0+w*.36,A[38][1]+30*u,{al:'right',c:C.blue,w:700,s:14*u,a:p(t,3,.6)});
+ tx('ezberleme',x0+w*.74,(A[58][1]+B[58][1])/2+5*u,{al:'center',c:C.ink,w:700,s:17*u,a:p(t,4.8,.6)});
+ tx('eğitim turu: '+Math.round(k*80),0,18*u,{s:14*u,c:C.grey});
+ const q=p(t,6,.9);tx('üçlü tedavi: hata −%'+Math.round(24*q),W,18*u,{al:'right',c:C.rust,w:700,s:15*u,a:q});
+ tx('eğitim ilerledikçe',W/2,H-10*u,{al:'center',s:12*u,c:C.grey})}
+
+/* 11 yarış */
+const RC=[['Gradient Boosting',1288,0],['Üç modelin ortalaması',1404,1],['GRU',1508,1],['Attention',1529,1],['SimpleRNN',1642,1],['Ridge',1766,0],['LSTM',1826,1],['Geçen yılın aynısı',1850,0],['MLP',1861,1],['1D-CNN',1865,1],['CNN-LSTM',1978,1]];
+function sRace(t){const u=U(),n=RC.length,y0=24*u,rh=(H-y0)/n,lx=Math.min(150*u,W*.4),w=W-lx-48*u;
+ rr(lx,4*u,11*u,11*u,3,C.blue);tx('derin öğrenme',lx+16*u,14*u,{s:12.5*u});rr(lx+118*u,4*u,11*u,11*u,3,C.rust);tx('klasik',lx+134*u,14*u,{s:12.5*u});
+ const fs=Math.min(13.5*u,rh*.6);
+ RC.forEach((r,i)=>{const q=p(t,.3+(n-1-i)*.38,.9),y=y0+i*rh,win=i==0&&t>5.4;rr(lx,y+rh*.16,w*(r[1]/2000)*q,rh*.68,4*u,r[2]?C.blue:C.rust,null,win?1:.88);
+  tx(r[0],lx-8*u,y+rh*.5,{al:'right',b:'middle',s:fs,c:C.ink,w:win?700:600,a:cl(q*3),max:lx-8*u});tx(tr(r[1]*q),lx+w*(r[1]/2000)*q+6*u,y+rh*.5,{b:'middle',s:fs,c:win?C.rust:C.body,w:700,a:cl(q*3)})})}
+
+/* 12 tahmin */
+function sPred(t){const u=U(),x0=30*u,y0=40*u,w=W-x0-8*u,h=H-y0-34*u,s=100,v=D.kept.slice(s),lo=38,hi=54,P=chart(v,lo,hi,x0,y0,w,h);
+ axis(x0,y0,w,h,lo,hi,[40,45,50],v=>v);tx('tüm mağazalar, milyon $',0,14*u,{s:13*u,c:C.grey});
+ const X=i=>P[i-s][0];rr(X(130),y0,w+x0-X(130),h,4*u,'#DCE7EF');tx('test',X(130)+6*u,y0+16*u,{s:13*u,c:C.blue,w:700});
+ ln(P,C.grey,2.4*u,p(t,.3,2.2));
+ const Q=[];for(let i=117;i<143;i++)Q.push([X(i),y0+h-(D.pred[i]-lo)/(hi-lo)*h]);const k=p(t,2.6,2.8);if(t>2.6){const e=ln(Q,C.rust,2.8*u,k);dot(e[0],e[1],5*u,C.rust)}
+ rr(x0,H-14*u,14*u,4*u,2,C.grey);tx('gerçek',x0+20*u,H-7*u,{s:13*u});rr(x0+86*u,H-14*u,14*u,4*u,2,C.rust);tx('tahmin',x0+106*u,H-7*u,{s:13*u});
+ tx('−%30 hata',W,14*u,{al:'right',s:18*u,w:700,c:C.rust,a:p(t,5.6,.7)})}
+
+/* 13 son */
+function sEnd(t){const u=U(),L=[['1','Geçen yılın aynı haftası çok şey söylüyor'],['2','GRU ve Attention düz ağı geçti'],['3','Tablo verisinde Gradient Boosting kazandı'],['4','Model benzer departmanları kendisi buldu']],rh=Math.min(H/4,78*u),y0=(H-rh*4)/2;
+ L.forEach((l,i)=>{const a=p(t,.3+i*.8,.8),y=y0+i*rh+rh/2,x=(1-a)*40*u;rr(x,y-rh*.4,W,rh*.8,12*u,C.card,C.line,a);dot(x+28*u,y,15*u,i==2?C.rust:C.blue,a);tx(l[0],x+28*u,y+6*u,{al:'center',c:'#fff',w:700,s:16*u,a});tx(l[1],x+54*u,y+5.5*u,{c:C.ink,s:16*u,a,max:W-66*u})})}
+
+const S=[
+ ['Problem','Gelecek hafta ne kadar satacak?','Az tahmin edersek raf boş kalır, fazla tahmin edersek mal elde kalır. <b>Amacımız gelecek haftayı doğru tahmin etmek.</b>',sShelf,8],
+ ['Veri','143 haftalık Walmart satışı','Yılın zirvesi Noel öncesi hafta, ama veri tatili <b>bir hafta sonraya</b> işaretlemiş. Modele “Noel öncesi” bilgisini biz ekledik.',sSales,10],
+ ['Veri','En iyi ipucu: geçen yıl','Bir yılın satışını ertesi yılın üstüne koyunca çizgiler neredeyse çakışıyor. <b>Modele geçen yılın aynı haftasını da verdik.</b>',sYear,9],
+ ['Hazırlık','Büyük ve küçük departmanı eşitledik','50 $ satan departman, 200.000 $ satanın yanında görünmez. <b>Herkesi kendi ortalamasına böldük.</b>',sScale,8],
+ ['Hazırlık','12 haftaya bak, 13. haftayı tahmin et','Pencere her seferinde bir hafta kayıyor ve <b>her kayışta yeni bir örnek</b> doğuyor.',sWin,9],
+ ['Hazırlık','Geçmişle öğren, gelecekle sına','Veriyi rastgele değil <b>tarihe göre</b> böldük. Yoksa model geleceği önceden görmüş olurdu.',sSplit,8],
+ ['Yöntem','Yedi model, aynı iskelet','Yalnızca geçmişi okuyan parçayı değiştirdik. Böylece <b>fark gerçekten modelden</b> geliyor.',sArch,10],
+ ['Bulgu','Departmanları kendisi tanıdı','Her departmana 8 sayılık bir kimlik verdik. Ne sattıklarını söylemedik, yine de <b>Noel’de çok satanlar yan yana geldi.</b>',sEmb,9],
+ ['Bulgu','Attention nereye bakıyor?','Çubuk, o haftaya verilen dikkat. Kesikli çizgi “hepsine eşit baksaydı”. <b>Son dört haftaya biraz daha çok bakıyor.</b>',sAtt,9],
+ ['Bulgu','Model ezberlerse ne olur?','Eğitimde hata düşüyor ama yeni veride düşmüyor: <b>ezberliyor.</b> Üç yöntemi birleştirip hatayı azalttık.',sOver,9],
+ ['Sonuç','Kim kazandı?','Testteki ortalama hata, dolar: kısa çubuk iyi, tatil haftası 5 kat sayılır. <b>Gradient Boosting birinci</b>, en iyi derin sonuç üç modelin ortalaması.',sRace,10],
+ ['Sonuç','Tahmin gerçeği izliyor','Kırmızı çizgi en iyi modelimizin tahmini. “Geçen yılın aynısı” demeye göre <b>%30 daha az hata.</b>',sPred,9],
+ ['Özet','Akılda kalsın','<b>Teşekkürler!</b> Doğru soru “hangi model?” değil, “hangi veri, hangi yapı, hangi maliyet?”',sEnd,8]];
+const $=i=>document.getElementById(i),q0=new URLSearchParams(location.search);
+let cur=0,t=0,last=0,playing=true;const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const IP='<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',IL='<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>';
+S.forEach((s,i)=>{const b=document.createElement('button');b.setAttribute('aria-label',(i+1)+'. '+s[1]);b.innerHTML='<i><b></b></i>';b.onclick=()=>go(i);$('bars').append(b)});const fills=[...document.querySelectorAll('#bars b')];
+function setPlay(v){playing=v;$('play').innerHTML=v?IP:IL;$('play').setAttribute('aria-label',v?'Durdur':'Oynat')}
+function go(i,tt=0){cur=cl(i,0,S.length-1);t=still?S[cur][4]:tt;const s=S[cur];$('eb').textContent=s[0];$('ti').textContent=s[1];$('cap').innerHTML=s[2];cv.setAttribute('aria-label',s[1]+'. '+$('cap').textContent);$('count').textContent=(cur+1)+' / '+S.length;$('prev').disabled=cur==0;$('next').textContent=cur==S.length-1?'Baştan izle':'Sonraki';size();setPlay(!still)}
+const next=()=>go(cur==S.length-1?0:cur+1),prev=()=>go(cur-1);
+$('next').onclick=next;$('prev').onclick=prev;$('play').onclick=()=>{if(!playing&&t>=S[cur][4])t=0;setPlay(!playing)};
+let sx=null,sy=0;$('stage').addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY});
+$('stage').addEventListener('pointerup',e=>{if(sx==null)return;const d=e.clientX-sx,v=e.clientY-sy;sx=null;if(Math.abs(d)>40&&Math.abs(d)>Math.abs(v)){d<0?(cur<S.length-1&&next()):prev()}else if(Math.abs(d)<10&&Math.abs(v)<10)$('play').click()});
+$('stage').addEventListener('pointercancel',()=>sx=null);
+addEventListener('keydown',e=>{if(e.key=='ArrowRight')cur<S.length-1&&next();else if(e.key=='ArrowLeft')prev();else if(e.key==' '&&e.target.tagName!='BUTTON'){e.preventDefault();$('play').click()}});
+function size(){const r=$('stage').getBoundingClientRect(),d=Math.min(devicePixelRatio||1,3);W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);draw()}
+function draw(){if(W<10||H<10)return;g.clearRect(0,0,W,H);S[cur][3](t);fills.forEach((f,i)=>f.style.width=(i<cur?100:i>cur?0:cl(t/S[cur][4])*100)+'%')}
+function frame(n){const dt=Math.min((n-last)/1000,.1);last=n;if(playing&&!document.hidden){t+=dt;if(t>=S[cur][4]+1.2){if(cur<S.length-1)next();else setPlay(false)}draw()}requestAnimationFrame(frame)}
+new ResizeObserver(size).observe($('stage'));
+go(+(q0.get('s')||1)-1,+(q0.get('t')||0));if(q0.has('t'))setPlay(false);
+document.fonts&&document.fonts.ready.then(draw);requestAnimationFrame(frame);
+</script>
+</body>
+</html>
